@@ -32,15 +32,15 @@ common cases, which can be extended for arbitrary ligands.
 Run the script from the command line:
 
 ```bash
-python main.py topology_file structure_file selection_options [OPTIONS]
+python main.py structure_file topology_file selection_options [OPTIONS]
 ```
 
 Arguments:
 
-- `topology_file`: Path to the molecular topology file (e.g., PSF).
 - `structure_file`: Path to the coordinate structure file (e.g., PDB).
+- `topology_file`: Path to the molecular topology file (e.g., PSF).
 - `selection_options`: Residue or atom selection around which to center the trimmed structure. 
-Formatted as `SEGID:RESID` or `SEGID:RESID-ATOM`. Multiple selections can be separated by semicolons.
+Formatted as `SEGID:RESID` or `SEGID:RESID-ATOM`. Multiple selections can be separated by semicolons in quotes.
 
 Optional arguments:
 
