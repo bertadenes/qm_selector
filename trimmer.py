@@ -532,4 +532,7 @@ class Trimmer:
             if {inatom.name, outatom.name} in inter_residue_nocut:
                 logging.debug("extending to residue" + outatom.__str__())
                 resp["include"] = outatom.index
+            else:
+                logging.debug("bond cut between residues: " + outatom.__str__() + inatom.__str__())
+                resp["link"] = True
         return resp

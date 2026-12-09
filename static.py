@@ -67,7 +67,7 @@ directional = {
     "NAP": []
 }
 # X-H bond length (A) for link atoms placed with --link geometry, by element of the QM atom
-link_bond_length = {"C": 1.09, "N": 1.01, "O": 0.96}
+link_bond_length = {"C": 1.09, "N": 1.01, "O": 0.96, "S": 1.34}
 # Cuts between residues are allowed by default, exceptions:
 inter_residue_nocut = [{"N", "C"}]
 # Formally charged atoms by default.
