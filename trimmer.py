@@ -34,6 +34,7 @@ class Trimmer:
         self.radius = None
         self.centre = None
         self.ressel = None
+        self.charmm_centre = None
         self.atom2fragment = None
         self.fragment2atom = None
         return
@@ -89,9 +90,12 @@ class Trimmer:
         self.centre = selection
         atoms = selection.split(';')
         ressel = ""
+        centre_residues = []
         for atom in atoms:
             identifier = atom.split('-')
             segid, resnum = identifier[0].split(':')
+            if (segid, resnum) not in centre_residues:
+                centre_residues.append((segid, resnum))
             if ressel != "":
                 ressel += " or "
             if len(identifier) == 2:
@@ -99,6 +103,9 @@ class Trimmer:
             elif len(identifier) == 1:
                 ressel += f"(segid {segid} and resnum {resnum})"
         self.ressel = ressel
+        # residue level centre in CHARMM syntax, used for the trimming regions
+        # one residue per continuation line, to stay clear of CHARMM line length limits
+        self.charmm_centre = " .or. -\n    ".join(f"(segid {s} .and. resi {r})" for s, r in centre_residues)
         if heavy:
             defined = self.structure.select_atoms(ressel)
             heavy = self.structure.select_atoms('not element H')
@@ -358,10 +365,9 @@ class Trimmer:
             f.write(f"! core selection is {self.radius} around {self.centre}\n")
             f.write(f"! defining {selected.n_atoms} QM atoms\n")
             if trim:
-                centre = self.structure.select_atoms(self.ressel)
                 # remove atoms outside 25 A
-                f.write(f"define fixsel select .byres. ((segid {centre.segids[0]} .and. resi {centre.resids[0]})"
-                        f".around. 25.0) show end\n")
+                f.write(f"define fixsel select .byres. (({self.charmm_centre})"
+                        f" .around. 25.0) show end\n")
                 f.write(f"delete atom select .not. fixsel end\n")
                 f.write("\nset CHG ?CGTOT\n")
             # add link atoms first, so selection is correct afterward
@@ -416,8 +422,8 @@ class Trimmer:
             f.write("scalar mass show select type qq* show end\n")
             if trim:
                 # selecting atoms around 20 A, fix the rest
-                f.write(f"define flexsel select .byres. ((segid {centre.segids[0]} .and. resi {centre.resids[0]})"
-                        f".around. 20.0) show end\n")
+                f.write(f"define flexsel select .byres. (({self.charmm_centre})"
+                        f" .around. 20.0) show end\n")
                 f.write("cons fix select none end\n")
                 f.write("cons fix select ( .not. flexsel ) show end\n")
             # writing the QM selection out
