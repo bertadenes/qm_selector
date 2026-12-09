@@ -211,6 +211,8 @@ class Trimmer:
         :return: Whether changes were made to the core selection or not.
         :rtype: bool
         """
+        if self.links.shape[0] == 0:
+            return False
         MMatom, counts = np.unique(self.links[:, 1], return_counts=True)
         if np.max(counts) > 1:
             logging.debug("Continuing QM extension, as links to the same atom are identified.")
