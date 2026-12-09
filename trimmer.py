@@ -160,7 +160,7 @@ class Trimmer:
                 j += 1
         return
 
-    def extend_selection(self, delete_CH=True):
+    def extend_selection(self, delete_CH=False):
         """
         Performs an iterative extension of the core selection based on external rules. The process stops when it finds
         nothing new to be added. It also defined bonds broken.
@@ -228,7 +228,7 @@ class Trimmer:
             return True
         return False
 
-    def build_selection(self, write="selection", delete_CH=True, link="charmm"):
+    def build_selection(self, write="selection", delete_CH=False, link="charmm"):
         """
         Top loop for QM extension. May include sub-loops depending on core selection updates.
         :param write: filename for the PDB file to write the selection. False is taken for none.
