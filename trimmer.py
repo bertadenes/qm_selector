@@ -42,7 +42,7 @@ class Trimmer:
     def read_and_clean(self, top, structure, additional=False):
         """
         Tested with psf and prmtop topology files.
-        It removes UB term bonds from TIP3 waters, to conform rdkit conversion.
+        It removes the H1-H2 (Urey-Bradley) bonds of TIP3 waters, which are not chemical bonds.
         Similar actions may be needed in case of other topology specific problems.
 
         Args:
@@ -53,7 +53,7 @@ class Trimmer:
         Returns:
         """
         s = mda.Universe(top, structure)
-        # elements are needed for rdkit
+        # elements are needed for the --noh selection and clear_aliphatic
         guessed_elements = guess_types(s.atoms.names)
         s.add_TopologyAttr('elements', guessed_elements)
         # remove UB from TIP3 waters
@@ -436,7 +436,7 @@ class Trimmer:
     def clear_aliphatic(structure, selection):
         """
         Takes the instance selection and removes separate aliphatic parts up to 2 heavy atoms which may remain from
-        the geometric/topological selection. It relies on conversion to rdkit Mol format.
+        the geometric/topological selection. Fragments are found from a 2 A distance graph.
 
         Returns:
 
