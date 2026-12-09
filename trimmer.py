@@ -180,7 +180,9 @@ class Trimmer:
                             to_be_linked.append((i, j))
             selection = new_selection
         self.selection = np.unique(selection)
-        to_be_linked = np.array(to_be_linked)
+        to_be_linked = np.array(to_be_linked, dtype=int).reshape(-1, 2)
+        # sort by QM atom, then MM atom, so the output order is reproducible
+        to_be_linked = to_be_linked[np.lexsort((to_be_linked[:, 1], to_be_linked[:, 0]))]
         if delete_CH:
             self.selection = self.clear_aliphatic(self.structure, self.selection)
         # cleaning up cut bonds
