@@ -42,7 +42,8 @@ class Trimmer:
     def read_and_clean(self, top, structure, additional=False):
         """
         Tested with psf and prmtop topology files.
-        It removes the H1-H2 (Urey-Bradley) bonds of TIP3 waters, which are not chemical bonds.
+        It removes H-H bonds (the H1-H2 constraint of rigid waters, e.g. TIP3 or OPC), which are not chemical bonds
+        and would show up in the CONECT records of the written PDB files.
         Similar actions may be needed in case of other topology specific problems.
 
         Args:
@@ -56,14 +57,13 @@ class Trimmer:
         # elements are needed for the --noh selection and clear_aliphatic
         guessed_elements = guess_types(s.atoms.names)
         s.add_TopologyAttr('elements', guessed_elements)
-        # remove UB from TIP3 waters
-        del_bonds = []
-        waters = s.select_atoms("segid WAT? or segid SOLV")
-        for r in waters.residues:
-            del_bonds.append(
-                [r.atoms.indices[np.where(r.atoms.names == "H1")], r.atoms.indices[np.where(r.atoms.names == "H2")]])
-        del_bonds = np.array(del_bonds).reshape((len(del_bonds), 2))
-        s.delete_bonds(del_bonds)
+        # remove H-H bonds by rebuilding the bond table: Universe.delete_bonds scales with
+        # (all bonds x deleted bonds), which takes minutes for systems with ~100k waters
+        bonds = s.bonds.indices
+        hh = (s.atoms.elements[bonds[:, 0]] == "H") & (s.atoms.elements[bonds[:, 1]] == "H")
+        if hh.any():
+            s.del_TopologyAttr('bonds')
+            s.add_TopologyAttr('bonds', [tuple(b) for b in bonds[~hh]])
         if additional:
             self.multi_structure.append(s)
         else:
@@ -180,7 +180,7 @@ class Trimmer:
                         elif resp["link"] and (i, j) not in to_be_linked:
                             to_be_linked.append((i, j))
             selection = new_selection
-        self.selection = np.unique(selection)
+        self.selection = self.drop_virtual_sites(self.structure, np.unique(selection))
         to_be_linked = np.array(to_be_linked, dtype=int).reshape(-1, 2)
         # sort by QM atom, then MM atom, so the output order is reproducible
         to_be_linked = to_be_linked[np.lexsort((to_be_linked[:, 1], to_be_linked[:, 0]))]
@@ -246,6 +246,7 @@ class Trimmer:
                 self.add_links_to_pdb(self.output_name(0, write, ".pdb"))
             for i in range(len(self.multi_structure)):
                 idx = self.indices_of(self.multi_structure[i], self.core_keys + final_keys)
+                idx = self.drop_virtual_sites(self.multi_structure[i], idx)
                 if delete_CH:
                     idx = self.clear_aliphatic(self.multi_structure[i], idx)
                 selected = self.multi_structure[i].atoms[idx]
@@ -453,6 +454,24 @@ class Trimmer:
         return np.unique(np.array(found, dtype=int))
 
     @staticmethod
+    def drop_virtual_sites(structure, selection):
+        """
+        Removes massless particles (virtual sites, e.g. the EPW charge site of OPC or TIP4P water) from a selection,
+        as they are not atoms of the QM region.
+        :param structure: universe the indices refer to
+        :type structure: mda.Universe
+        :param selection: atom indices
+        :type selection: ndarray
+        :return: atom indices without virtual sites
+        :rtype: ndarray
+        """
+        selection = np.asarray(selection, dtype=int)
+        massless = structure.atoms[selection].masses == 0
+        if massless.any():
+            logging.debug(f"leaving out {massless.sum()} virtual sites (zero mass)")
+        return selection[~massless]
+
+    @staticmethod
     def clear_aliphatic(structure, selection):
         """
         Takes the instance selection and removes separate aliphatic parts up to 2 heavy atoms which may remain from
@@ -513,4 +532,7 @@ class Trimmer:
             if {inatom.name, outatom.name} in inter_residue_nocut:
                 logging.debug("extending to residue" + outatom.__str__())
                 resp["include"] = outatom.index
+            else:
+                logging.debug("bond cut between residues: " + outatom.__str__() + inatom.__str__())
+                resp["link"] = True
         return resp

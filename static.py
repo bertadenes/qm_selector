@@ -32,7 +32,10 @@ cutable = {
     "GDP": [{"C4'", "C5'"}],
     "GTP": [{"C4'", "C5'"}],
     "NAP": [{"C1", "C2"}, {"C11", "C12"}],
-    "BGLC": [{"C5", "C6"}]  # oligosacharide residue
+    "BGLC": [{"C5", "C6"}],  # oligosacharide residue
+    # AMBER DNA nucleotides (incl. 5'/3' terminal variants): cut the backbone only at C4'-C5',
+    # the phosphate stays with the sugar on its 3' side (O3'-P is not cut, see inter_residue_nocut)
+    **{f"D{b}{t}": [{"C4'", "C5'"}] for b in "ACGT" for t in ("", "5", "3")},
 }
 # default bonds that can be cut in only one direction, QM side goes first
 # key=resname value=list(list(QMatom, MMatom), ...)
@@ -69,7 +72,8 @@ directional = {
 # X-H bond length (A) for link atoms placed with --link geometry, by element of the QM atom
 link_bond_length = {"C": 1.09, "N": 1.01, "O": 0.96}
 # Cuts between residues are allowed by default, exceptions:
-inter_residue_nocut = [{"N", "C"}]
+# peptide bond, DNA O3'-P (would leave a P-H), disulfide (S-H); {"SG"} as the name set of SG-SG has one element
+inter_residue_nocut = [{"N", "C"}, {"O3'", "P"}, {"SG"}]
 # Formally charged atoms by default.
 # Only used to suggest a charge for the QM region selected.
 # list(list(resname, atomname), ...)
