@@ -1,6 +1,7 @@
 from static import (cutable, directional, inter_residue_nocut,
                     positive, negative, plus2)
 import logging
+import os
 import numpy as np
 import networkx as nx
 import MDAnalysis as mda
@@ -234,9 +235,9 @@ class Trimmer:
             iterate = self.bridge_links()
         if write:
             if link == "charmm":
-                self.write_charmm_input(f"charmm_qmmm_{self.structure_files[0].split('.')[0]}_{write}.stream")
+                self.write_charmm_input(self.output_name(0, write, ".stream", prefix="charmm_qmmm_"))
             selected = self.structure.atoms[self.selection]
-            selected.write(f"{self.structure_files[0].split('.')[0]}_{write}.pdb")
+            selected.write(self.output_name(0, write, ".pdb"))
             # mm = self.structure.atoms - selected
             # mm_charges = np.concatenate([mm.positions, mm.charges[:, None]], axis=1)
             # np.savetxt("mm_external.txt", mm_charges, delimiter=" ")
@@ -245,7 +246,7 @@ class Trimmer:
                 cards.append(f"(atom {self.structure.atoms[i].segid} "
                              f"{self.structure.atoms[i].resid} {self.structure.atoms[i].name})")
             if link == "geometry":
-                self.add_links_to_pdb(f"{self.structure_files[0].split('.')[0]}_{write}.pdb")
+                self.add_links_to_pdb(self.output_name(0, write, ".pdb"))
             for i in range(len(self.multi_structure)):
                 core = self.multi_structure[i].select_atoms(self.string_selection)
                 final = self.multi_structure[i].select_atoms(' or '.join(cards))
@@ -255,13 +256,31 @@ class Trimmer:
                 selected = self.multi_structure[i].atoms[idx]
                 # mm = self.multi_structure[i].atoms - selected
                 # mm_charges = np.concatenate([mm.positions, mm.charges[:, None]], axis=1)
-                selected.write(f"{self.structure_files[i+1].split('.')[0]}_{write}.pdb")
+                selected.write(self.output_name(i + 1, write, ".pdb"))
                 if link == "geometry":
-                    self.add_links_to_pdb(f"{self.structure_files[i+1].split('.')[0]}_{write}.pdb", i)
+                    self.add_links_to_pdb(self.output_name(i + 1, write, ".pdb"), i)
         else:
             if link == "charmm":
                 self.write_charmm_input()
         return
+
+    def output_name(self, index, suffix, ext, prefix=""):
+        """
+        Output file path next to the given input structure, e.g. dir/prefix<stem>_<suffix><ext>.
+        :param index: index of the structure in self.structure_files
+        :type index: int
+        :param suffix: user given output suffix
+        :type suffix: str
+        :param ext: file extension including the dot
+        :type ext: str
+        :param prefix: prepended to the file name, not the directory
+        :type prefix: str
+        :return: output file path
+        :rtype: str
+        """
+        directory, base = os.path.split(self.structure_files[index])
+        stem = os.path.splitext(base)[0]
+        return os.path.join(directory, f"{prefix}{stem}_{suffix}{ext}")
 
     def add_links_to_pdb(self, filename, index=None):
         """
