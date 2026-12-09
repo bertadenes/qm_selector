@@ -55,7 +55,7 @@ directional = {
     "ILE": [["CA", "C"], ["CA", "N"]],
     "LEU": [["CA", "C"], ["CA", "N"]],
     "LYS": [["CA", "C"], ["CA", "N"], ["CE", "NZ"]],
-    "MET": [["CA", "C"], ["CA", "N"], ["CG", "SD"], ["CE", "SD"]],
+    "MET": [["CA", "C"], ["CA", "N"]],  # C-S bonds are not cut
     "PHE": [["CA", "C"], ["CA", "N"]],
     "PRO": [["CA", "C"]],
     "SER": [["CA", "C"], ["CA", "N"], ["CB", "OG"]],
@@ -66,6 +66,8 @@ directional = {
     "GTP": [["C1'", "N9"]],
     "NAP": []
 }
+# X-H bond length (A) for link atoms placed with --link geometry, by element of the QM atom
+link_bond_length = {"C": 1.09, "N": 1.01, "O": 0.96}
 # Cuts between residues are allowed by default, exceptions:
 inter_residue_nocut = [{"N", "C"}]
 # Formally charged atoms by default.
