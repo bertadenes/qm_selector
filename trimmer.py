@@ -1,5 +1,5 @@
 from static import (cutable, directional, inter_residue_nocut,
-                    positive, negative, plus2)
+                    positive, negative, plus2, link_bond_length)
 import logging
 import os
 import numpy as np
@@ -308,9 +308,8 @@ class Trimmer:
                         except mda.exceptions.NoDataError:
                             cID = "X"
                         if index is None:
-                            qm2mm = self.structure.trajectory[0].positions[link[1]] - \
-                                    self.structure.trajectory[0].positions[link[0]]
-                            linkpos = self.structure.trajectory[0].positions[link[0]] + qm2mm * 0.7261
+                            qmpos = self.structure.trajectory[0].positions[link[0]]
+                            mmpos = self.structure.trajectory[0].positions[link[1]]
                             try:
                                 cID = self.structure.atoms[link[0]].chainID
                             except mda.exceptions.NoDataError:
@@ -322,10 +321,13 @@ class Trimmer:
                                                                               f"{self.structure.atoms[link[1]].segid} "
                                                                               f"{self.structure.atoms[link[1]].resid} "
                                                                               f"{self.structure.atoms[link[1]].name}")
-                            qm2mm = mmatom.positions[0] - qmatom.positions[0]
-                            linkpos = self.multi_structure[index].trajectory[0].positions[qmatom.atoms.indices] + \
-                                      qm2mm * 0.7261
-                        linkpos = linkpos.reshape(3)
+                            qmpos = qmatom.positions[0]
+                            mmpos = mmatom.positions[0]
+                        # link H on the QM-MM bond, at the X-H bond length of the QM atom's element
+                        bond_length = link_bond_length.get(self.structure.atoms[link[0]].element,
+                                                           link_bond_length["C"])
+                        qm2mm = mmpos - qmpos
+                        linkpos = qmpos + qm2mm / np.linalg.norm(qm2mm) * bond_length
                         f.write(f"ATOM  {last_atom:5d}  QH  {resname:3s} {cID:1s}{resid:4d}    "
                                 f"{linkpos[0]:8.3f}{linkpos[1]:8.3f}{linkpos[2]:8.3f}{1.0:6.2f}{0.0:6.2f}      "
                                 f"{segid[:4]:4s} H  \n")
