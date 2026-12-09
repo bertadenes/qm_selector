@@ -1,6 +1,7 @@
 from static import (cutable, directional, inter_residue_nocut,
                     positive, negative, plus2)
 import logging
+import os
 import numpy as np
 import networkx as nx
 import MDAnalysis as mda
@@ -33,6 +34,7 @@ class Trimmer:
         self.radius = None
         self.centre = None
         self.ressel = None
+        self.charmm_centre = None
         self.atom2fragment = None
         self.fragment2atom = None
         return
@@ -40,7 +42,7 @@ class Trimmer:
     def read_and_clean(self, top, structure, additional=False):
         """
         Tested with psf and prmtop topology files.
-        It removes UB term bonds from TIP3 waters, to conform rdkit conversion.
+        It removes the H1-H2 (Urey-Bradley) bonds of TIP3 waters, which are not chemical bonds.
         Similar actions may be needed in case of other topology specific problems.
 
         Args:
@@ -51,7 +53,7 @@ class Trimmer:
         Returns:
         """
         s = mda.Universe(top, structure)
-        # elements are needed for rdkit
+        # elements are needed for the --noh selection and clear_aliphatic
         guessed_elements = guess_types(s.atoms.names)
         s.add_TopologyAttr('elements', guessed_elements)
         # remove UB from TIP3 waters
@@ -88,9 +90,12 @@ class Trimmer:
         self.centre = selection
         atoms = selection.split(';')
         ressel = ""
+        centre_residues = []
         for atom in atoms:
             identifier = atom.split('-')
             segid, resnum = identifier[0].split(':')
+            if (segid, resnum) not in centre_residues:
+                centre_residues.append((segid, resnum))
             if ressel != "":
                 ressel += " or "
             if len(identifier) == 2:
@@ -98,6 +103,9 @@ class Trimmer:
             elif len(identifier) == 1:
                 ressel += f"(segid {segid} and resnum {resnum})"
         self.ressel = ressel
+        # residue level centre in CHARMM syntax, used for the trimming regions
+        # one residue per continuation line, to stay clear of CHARMM line length limits
+        self.charmm_centre = " .or. -\n    ".join(f"(segid {s} .and. resi {r})" for s, r in centre_residues)
         if heavy:
             defined = self.structure.select_atoms(ressel)
             heavy = self.structure.select_atoms('not element H')
@@ -152,7 +160,7 @@ class Trimmer:
                 j += 1
         return
 
-    def extend_selection(self, delete_CH=True):
+    def extend_selection(self, delete_CH=False):
         """
         Performs an iterative extension of the core selection based on external rules. The process stops when it finds
         nothing new to be added. It also defined bonds broken.
@@ -180,7 +188,9 @@ class Trimmer:
                             to_be_linked.append((i, j))
             selection = new_selection
         self.selection = np.unique(selection)
-        to_be_linked = np.array(to_be_linked)
+        to_be_linked = np.array(to_be_linked, dtype=int).reshape(-1, 2)
+        # sort by QM atom, then MM atom, so the output order is reproducible
+        to_be_linked = to_be_linked[np.lexsort((to_be_linked[:, 1], to_be_linked[:, 0]))]
         if delete_CH:
             self.selection = self.clear_aliphatic(self.structure, self.selection)
         # cleaning up cut bonds
@@ -209,6 +219,8 @@ class Trimmer:
         :return: Whether changes were made to the core selection or not.
         :rtype: bool
         """
+        if self.links.shape[0] == 0:
+            return False
         MMatom, counts = np.unique(self.links[:, 1], return_counts=True)
         if np.max(counts) > 1:
             logging.debug("Continuing QM extension, as links to the same atom are identified.")
@@ -216,7 +228,7 @@ class Trimmer:
             return True
         return False
 
-    def build_selection(self, write="selection", delete_CH=True, link="charmm"):
+    def build_selection(self, write="selection", delete_CH=False, link="charmm"):
         """
         Top loop for QM extension. May include sub-loops depending on core selection updates.
         :param write: filename for the PDB file to write the selection. False is taken for none.
@@ -230,9 +242,9 @@ class Trimmer:
             iterate = self.bridge_links()
         if write:
             if link == "charmm":
-                self.write_charmm_input(f"charmm_qmmm_{self.structure_files[0].split('.')[0]}_{write}.stream")
+                self.write_charmm_input(self.output_name(0, write, ".stream", prefix="charmm_qmmm_"))
             selected = self.structure.atoms[self.selection]
-            selected.write(f"{self.structure_files[0].split('.')[0]}_{write}.pdb")
+            selected.write(self.output_name(0, write, ".pdb"))
             # mm = self.structure.atoms - selected
             # mm_charges = np.concatenate([mm.positions, mm.charges[:, None]], axis=1)
             # np.savetxt("mm_external.txt", mm_charges, delimiter=" ")
@@ -241,7 +253,7 @@ class Trimmer:
                 cards.append(f"(atom {self.structure.atoms[i].segid} "
                              f"{self.structure.atoms[i].resid} {self.structure.atoms[i].name})")
             if link == "geometry":
-                self.add_links_to_pdb(f"{self.structure_files[0].split('.')[0]}_{write}.pdb")
+                self.add_links_to_pdb(self.output_name(0, write, ".pdb"))
             for i in range(len(self.multi_structure)):
                 core = self.multi_structure[i].select_atoms(self.string_selection)
                 final = self.multi_structure[i].select_atoms(' or '.join(cards))
@@ -251,13 +263,31 @@ class Trimmer:
                 selected = self.multi_structure[i].atoms[idx]
                 # mm = self.multi_structure[i].atoms - selected
                 # mm_charges = np.concatenate([mm.positions, mm.charges[:, None]], axis=1)
-                selected.write(f"{self.structure_files[i+1].split('.')[0]}_{write}.pdb")
+                selected.write(self.output_name(i + 1, write, ".pdb"))
                 if link == "geometry":
-                    self.add_links_to_pdb(f"{self.structure_files[i+1].split('.')[0]}_{write}.pdb", i)
+                    self.add_links_to_pdb(self.output_name(i + 1, write, ".pdb"), i)
         else:
             if link == "charmm":
                 self.write_charmm_input()
         return
+
+    def output_name(self, index, suffix, ext, prefix=""):
+        """
+        Output file path next to the given input structure, e.g. dir/prefix<stem>_<suffix><ext>.
+        :param index: index of the structure in self.structure_files
+        :type index: int
+        :param suffix: user given output suffix
+        :type suffix: str
+        :param ext: file extension including the dot
+        :type ext: str
+        :param prefix: prepended to the file name, not the directory
+        :type prefix: str
+        :return: output file path
+        :rtype: str
+        """
+        directory, base = os.path.split(self.structure_files[index])
+        stem = os.path.splitext(base)[0]
+        return os.path.join(directory, f"{prefix}{stem}_{suffix}{ext}")
 
     def add_links_to_pdb(self, filename, index=None):
         """
@@ -335,10 +365,9 @@ class Trimmer:
             f.write(f"! core selection is {self.radius} around {self.centre}\n")
             f.write(f"! defining {selected.n_atoms} QM atoms\n")
             if trim:
-                centre = self.structure.select_atoms(self.ressel)
                 # remove atoms outside 25 A
-                f.write(f"define fixsel select .byres. ((segid {centre.segids[0]} .and. resi {centre.resids[0]})"
-                        f".around. 25.0) show end\n")
+                f.write(f"define fixsel select .byres. (({self.charmm_centre})"
+                        f" .around. 25.0) show end\n")
                 f.write(f"delete atom select .not. fixsel end\n")
                 f.write("\nset CHG ?CGTOT\n")
             # add link atoms first, so selection is correct afterward
@@ -393,8 +422,8 @@ class Trimmer:
             f.write("scalar mass show select type qq* show end\n")
             if trim:
                 # selecting atoms around 20 A, fix the rest
-                f.write(f"define flexsel select .byres. ((segid {centre.segids[0]} .and. resi {centre.resids[0]})"
-                        f".around. 20.0) show end\n")
+                f.write(f"define flexsel select .byres. (({self.charmm_centre})"
+                        f" .around. 20.0) show end\n")
                 f.write("cons fix select none end\n")
                 f.write("cons fix select ( .not. flexsel ) show end\n")
             # writing the QM selection out
@@ -407,7 +436,7 @@ class Trimmer:
     def clear_aliphatic(structure, selection):
         """
         Takes the instance selection and removes separate aliphatic parts up to 2 heavy atoms which may remain from
-        the geometric/topological selection. It relies on conversion to rdkit Mol format.
+        the geometric/topological selection. Fragments are found from a 2 A distance graph.
 
         Returns:
 

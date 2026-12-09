@@ -18,7 +18,7 @@ if __name__ == '__main__':
                         help="Disregard hydrogens for initial selection.")
     parser.add_argument("-o", "--output", default="selection",
                         help="Output suffix (selection)")
-    parser.add_argument("-l", "--link", default="charmm",
+    parser.add_argument("-l", "--link", default="charmm", choices=["charmm", "geometry"],
                         help="Method of link atom placement (charmm|geometry)")
     parser.add_argument("-c", "--deleteCH", action="store_true", default=False,
                         help="Delete methane and ethane fragments from the selection.")
@@ -27,6 +27,8 @@ if __name__ == '__main__':
     parser.add_argument("-mt", "--multi-topology", nargs="+", default=[],
                         help="Additional topologies for structures (eg. for different ligands)")
     args = parser.parse_args()
+    if args.multi_topology and len(args.multi_topology) != len(args.multi_structure):
+        parser.error("-mt needs one topology per -ms structure, or omit it to use the main topology.")
     if args.verbose:
         logging.basicConfig(encoding='utf-8', level=logging.DEBUG)
     else:
@@ -34,13 +36,9 @@ if __name__ == '__main__':
     # end of parameters
     trimmer = Trimmer()
     trimmer.read_and_clean(args.topology, args.structure)
-    for s in args.multi_structure:
-        if len(args.multi_topology) == 0:
-            trimmer.read_and_clean(args.topology, s, additional=True)
-        elif len(args.multi_topology) == len(args.multi_structure):
-            trimmer.read_and_clean(args.multi_topology[args.multi_structure.index(s)], s, additional=True)
-        else:
-            logging.error("Multi-structure selection requires multiple topologies, or omit for default.")
+    topologies = args.multi_topology or [args.topology] * len(args.multi_structure)
+    for top, s in zip(topologies, args.multi_structure):
+        trimmer.read_and_clean(top, s, additional=True)
     trimmer.get_core(args.selection, args.radius, heavy=args.noh)
     if len(args.multi_structure) > 0:
         trimmer.merge_core(args.verbose)

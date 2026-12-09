@@ -56,7 +56,7 @@ Optional arguments:
 Example:
 
 ```bash
-python main.py system.psf system.pdb PROA:43 -r 6.0 -v --noh -o qm_selection
+python main.py system.pdb system.psf PROA:43 -r 6.0 -v --noh -o qm_selection
 ```
 
 This runs centered on residue 43 in segment PROA, with a 6 Å radius, verbose output,
