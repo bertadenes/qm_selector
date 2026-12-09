@@ -180,7 +180,7 @@ class Trimmer:
                         elif resp["link"] and (i, j) not in to_be_linked:
                             to_be_linked.append((i, j))
             selection = new_selection
-        self.selection = np.unique(selection)
+        self.selection = self.drop_virtual_sites(self.structure, np.unique(selection))
         to_be_linked = np.array(to_be_linked, dtype=int).reshape(-1, 2)
         # sort by QM atom, then MM atom, so the output order is reproducible
         to_be_linked = to_be_linked[np.lexsort((to_be_linked[:, 1], to_be_linked[:, 0]))]
@@ -246,6 +246,7 @@ class Trimmer:
                 self.add_links_to_pdb(self.output_name(0, write, ".pdb"))
             for i in range(len(self.multi_structure)):
                 idx = self.indices_of(self.multi_structure[i], self.core_keys + final_keys)
+                idx = self.drop_virtual_sites(self.multi_structure[i], idx)
                 if delete_CH:
                     idx = self.clear_aliphatic(self.multi_structure[i], idx)
                 selected = self.multi_structure[i].atoms[idx]
@@ -451,6 +452,24 @@ class Trimmer:
             lookup.setdefault(key, []).append(index)
         found = [i for key in set(keys) for i in lookup.get(key, [])]
         return np.unique(np.array(found, dtype=int))
+
+    @staticmethod
+    def drop_virtual_sites(structure, selection):
+        """
+        Removes massless particles (virtual sites, e.g. the EPW charge site of OPC or TIP4P water) from a selection,
+        as they are not atoms of the QM region.
+        :param structure: universe the indices refer to
+        :type structure: mda.Universe
+        :param selection: atom indices
+        :type selection: ndarray
+        :return: atom indices without virtual sites
+        :rtype: ndarray
+        """
+        selection = np.asarray(selection, dtype=int)
+        massless = structure.atoms[selection].masses == 0
+        if massless.any():
+            logging.debug(f"leaving out {massless.sum()} virtual sites (zero mass)")
+        return selection[~massless]
 
     @staticmethod
     def clear_aliphatic(structure, selection):
