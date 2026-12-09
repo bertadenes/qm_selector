@@ -55,7 +55,7 @@ directional = {
     "ILE": [["CA", "C"], ["CA", "N"]],
     "LEU": [["CA", "C"], ["CA", "N"]],
     "LYS": [["CA", "C"], ["CA", "N"], ["CE", "NZ"]],
-    "MET": [["CA", "C"], ["CA", "N"], ["CG", "SD"], ["CE", "SD"]],
+    "MET": [["CA", "C"], ["CA", "N"]],  # C-S bonds are not cut
     "PHE": [["CA", "C"], ["CA", "N"]],
     "PRO": [["CA", "C"]],
     "SER": [["CA", "C"], ["CA", "N"], ["CB", "OG"]],
