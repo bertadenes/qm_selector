@@ -29,7 +29,7 @@ class Trimmer:
         self.core_indices = None
         self.multi_core = []
         self.selection = None
-        self.string_selection = None
+        self.core_keys = None
         self.links = None
         self.radius = None
         self.centre = None
@@ -134,24 +134,17 @@ class Trimmer:
         """
         logging.info(f"{len(self.core_indices)} atoms in the base core selection")
         # self.core_indices = np.unique(np.concatenate([self.core_indices, np.concatenate(self.multi_core)])).tolist()
-        core = []
-        for i in self.core_indices:
-            core.append(f"(atom {self.structure.atoms[i].segid} "
-                        f"{self.structure.atoms[i].resid} {self.structure.atoms[i].name})")
-        for i in range(len(self.multi_core)):
-            for j in self.multi_core[i]:
-                card = (f"(atom {self.multi_structure[i].atoms[j].segid} "
-                        f"{self.multi_structure[i].atoms[j].resid} {self.multi_structure[i].atoms[j].name})")
-                if card not in core:
-                    core.append(card)
-        for s in core:
-            logging.debug(s)
-        selection = " or ".join(core)
-        self.string_selection = selection
-        self.core_indices = self.structure.select_atoms(selection).indices
+        # dict as an ordered set of (segid, resid, name) keys
+        core = dict.fromkeys(self.atom_keys(self.structure.atoms[self.core_indices]))
+        for s, idx in zip(self.multi_structure, self.multi_core):
+            core.update(dict.fromkeys(self.atom_keys(s.atoms[idx])))
+        for key in core:
+            logging.debug("(atom {} {} {})".format(*key))
+        self.core_keys = list(core)
+        self.core_indices = self.indices_of(self.structure, self.core_keys)
         logging.info(f"{len(self.core_indices)} atoms in the combined core selection")
         for i in range(len(self.multi_core)):
-            self.multi_core[i] = self.multi_structure[i].select_atoms(selection).indices
+            self.multi_core[i] = self.indices_of(self.multi_structure[i], self.core_keys)
         if debug:
             logging.debug("WARNING: this selection is not updated for multiple topologies.")
             j = 1
@@ -248,16 +241,11 @@ class Trimmer:
             # mm = self.structure.atoms - selected
             # mm_charges = np.concatenate([mm.positions, mm.charges[:, None]], axis=1)
             # np.savetxt("mm_external.txt", mm_charges, delimiter=" ")
-            cards = []
-            for i in selected.indices:
-                cards.append(f"(atom {self.structure.atoms[i].segid} "
-                             f"{self.structure.atoms[i].resid} {self.structure.atoms[i].name})")
+            final_keys = self.atom_keys(selected)
             if link == "geometry":
                 self.add_links_to_pdb(self.output_name(0, write, ".pdb"))
             for i in range(len(self.multi_structure)):
-                core = self.multi_structure[i].select_atoms(self.string_selection)
-                final = self.multi_structure[i].select_atoms(' or '.join(cards))
-                idx = (core | final).indices
+                idx = self.indices_of(self.multi_structure[i], self.core_keys + final_keys)
                 if delete_CH:
                     idx = self.clear_aliphatic(self.multi_structure[i], idx)
                 selected = self.multi_structure[i].atoms[idx]
@@ -431,6 +419,36 @@ class Trimmer:
             f.write("write coor pdb unit 10 card sele qm .or. type qq* end\n")
             f.write("\n")
         return
+
+    @staticmethod
+    def atom_keys(atoms):
+        """
+        Topology independent atom identifiers, used to match atoms between structures.
+        :param atoms: atoms to identify
+        :type atoms: mda.AtomGroup
+        :return: (segid, resid, name) for each atom
+        :rtype: list
+        """
+        return list(zip(atoms.segids, atoms.resids, atoms.names))
+
+    @staticmethod
+    def indices_of(structure, keys):
+        """
+        Indices of the atoms in structure matching the given (segid, resid, name) keys. Keys without a match are
+        skipped, like an MDAnalysis "atom segid resid name" selection would. Replaces long "or"-joined selection
+        strings, which exceed the recursion limit of the MDAnalysis selection parser for large selections.
+        :param structure: universe to look the atoms up in
+        :type structure: mda.Universe
+        :param keys: (segid, resid, name) tuples
+        :type keys: list
+        :return: sorted unique atom indices
+        :rtype: ndarray
+        """
+        lookup = {}
+        for index, key in enumerate(Trimmer.atom_keys(structure.atoms)):
+            lookup.setdefault(key, []).append(index)
+        found = [i for key in set(keys) for i in lookup.get(key, [])]
+        return np.unique(np.array(found, dtype=int))
 
     @staticmethod
     def clear_aliphatic(structure, selection):
