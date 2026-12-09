@@ -42,7 +42,8 @@ class Trimmer:
     def read_and_clean(self, top, structure, additional=False):
         """
         Tested with psf and prmtop topology files.
-        It removes the H1-H2 (Urey-Bradley) bonds of TIP3 waters, which are not chemical bonds.
+        It removes H-H bonds (the H1-H2 constraint of rigid waters, e.g. TIP3 or OPC), which are not chemical bonds
+        and would show up in the CONECT records of the written PDB files.
         Similar actions may be needed in case of other topology specific problems.
 
         Args:
@@ -56,14 +57,13 @@ class Trimmer:
         # elements are needed for the --noh selection and clear_aliphatic
         guessed_elements = guess_types(s.atoms.names)
         s.add_TopologyAttr('elements', guessed_elements)
-        # remove UB from TIP3 waters
-        del_bonds = []
-        waters = s.select_atoms("segid WAT? or segid SOLV")
-        for r in waters.residues:
-            del_bonds.append(
-                [r.atoms.indices[np.where(r.atoms.names == "H1")], r.atoms.indices[np.where(r.atoms.names == "H2")]])
-        del_bonds = np.array(del_bonds).reshape((len(del_bonds), 2))
-        s.delete_bonds(del_bonds)
+        # remove H-H bonds by rebuilding the bond table: Universe.delete_bonds scales with
+        # (all bonds x deleted bonds), which takes minutes for systems with ~100k waters
+        bonds = s.bonds.indices
+        hh = (s.atoms.elements[bonds[:, 0]] == "H") & (s.atoms.elements[bonds[:, 1]] == "H")
+        if hh.any():
+            s.del_TopologyAttr('bonds')
+            s.add_TopologyAttr('bonds', [tuple(b) for b in bonds[~hh]])
         if additional:
             self.multi_structure.append(s)
         else:
