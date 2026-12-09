@@ -70,9 +70,10 @@ directional = {
     "NAP": []
 }
 # X-H bond length (A) for link atoms placed with --link geometry, by element of the QM atom
-link_bond_length = {"C": 1.09, "N": 1.01, "O": 0.96, "S": 1.34}
+link_bond_length = {"C": 1.09, "N": 1.01, "O": 0.96}
 # Cuts between residues are allowed by default, exceptions:
-inter_residue_nocut = [{"N", "C"}, {"O3'", "P"}]
+# peptide bond, DNA O3'-P (would leave a P-H), disulfide (S-H); {"SG"} as the name set of SG-SG has one element
+inter_residue_nocut = [{"N", "C"}, {"O3'", "P"}, {"SG"}]
 # Formally charged atoms by default.
 # Only used to suggest a charge for the QM region selected.
 # list(list(resname, atomname), ...)
