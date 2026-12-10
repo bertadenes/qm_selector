@@ -26,6 +26,9 @@ if __name__ == '__main__':
                         help="Additional structure to consider during selection")
     parser.add_argument("-mt", "--multi-topology", nargs="+", default=[],
                         help="Additional topologies for structures (eg. for different ligands)")
+    parser.add_argument("-tf", "--topology-format", default=None,
+                        help="MDAnalysis topology format, if the file extension is misleading, "
+                             "e.g. ITP for a GROMACS .top file (read as AMBER otherwise). Applies to all topologies.")
     args = parser.parse_args()
     if args.multi_topology and len(args.multi_topology) != len(args.multi_structure):
         parser.error("-mt needs one topology per -ms structure, or omit it to use the main topology.")
@@ -35,10 +38,10 @@ if __name__ == '__main__':
         logging.basicConfig(encoding='utf-8', level=logging.INFO)
     # end of parameters
     trimmer = Trimmer()
-    trimmer.read_and_clean(args.topology, args.structure)
+    trimmer.read_and_clean(args.topology, args.structure, topology_format=args.topology_format)
     topologies = args.multi_topology or [args.topology] * len(args.multi_structure)
     for top, s in zip(topologies, args.multi_structure):
-        trimmer.read_and_clean(top, s, additional=True)
+        trimmer.read_and_clean(top, s, additional=True, topology_format=args.topology_format)
     trimmer.get_core(args.selection, args.radius, heavy=args.noh)
     if len(args.multi_structure) > 0:
         trimmer.merge_core(args.verbose)

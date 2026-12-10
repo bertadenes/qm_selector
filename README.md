@@ -52,6 +52,7 @@ Optional arguments:
 - `-c`, `--deleteCH`: Delete small methane and ethane fragments from selection.
 - `-ms`, `--multi-structure`: Paths to additional structures to consider in merge.
 - `-mt`, `--multi-topology`: Paths to multiple additional topologies corresponding to multi-structures.
+- `-tf`, `--topology-format`: MDAnalysis topology format, when the file extension is misleading, e.g. `ITP` for a GROMACS `.top` file (otherwise read as AMBER). Applies to all topologies.
 
 Example:
 
