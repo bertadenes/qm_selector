@@ -39,7 +39,7 @@ class Trimmer:
         self.fragment2atom = None
         return
 
-    def read_and_clean(self, top, structure, additional=False):
+    def read_and_clean(self, top, structure, additional=False, topology_format=None):
         """
         Tested with psf and prmtop topology files.
         It removes H-H bonds (the H1-H2 constraint of rigid waters, e.g. TIP3 or OPC), which are not chemical bonds
@@ -50,10 +50,12 @@ class Trimmer:
             top (str): path to topology file
             structure (str): path to structure file
             additional (bool): specify if this is the base structure or an extra
+            topology_format (str): MDAnalysis topology format, e.g. ITP for a GROMACS .top file; guessed from the
+                file extension if None
 
         Returns:
         """
-        s = mda.Universe(top, structure)
+        s = mda.Universe(top, structure, topology_format=topology_format)
         # elements are needed for the --noh selection and clear_aliphatic
         guessed_elements = guess_types(s.atoms.names)
         s.add_TopologyAttr('elements', guessed_elements)
