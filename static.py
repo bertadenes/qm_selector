@@ -36,6 +36,8 @@ cutable = {
     # AMBER DNA nucleotides (incl. 5'/3' terminal variants): cut the backbone only at C4'-C5',
     # the phosphate stays with the sugar on its 3' side (O3'-P is not cut, see inter_residue_nocut)
     **{f"D{b}{t}": [{"C4'", "C5'"}] for b in "ACGT" for t in ("", "5", "3")},
+    # CHARMM36 nucleic acids (same residue names for DNA and RNA, terminal variants are patches): same rule
+    **{n: [{"C4'", "C5'"}] for n in ("ADE", "CYT", "GUA", "THY", "URA")},
 }
 # default bonds that can be cut in only one direction, QM side goes first
 # key=resname value=list(list(QMatom, MMatom), ...)
