@@ -6,6 +6,7 @@ import numpy as np
 import networkx as nx
 import MDAnalysis as mda
 from MDAnalysis.topology.guessers import guess_types
+from MDAnalysis.topology import tables
 
 
 class Trimmer:
@@ -59,6 +60,7 @@ class Trimmer:
         # elements are needed for the --noh selection and clear_aliphatic
         guessed_elements = guess_types(s.atoms.names)
         s.add_TopologyAttr('elements', guessed_elements)
+        self.fix_ion_elements(s)
         # remove H-H bonds by rebuilding the bond table: Universe.delete_bonds scales with
         # (all bonds x deleted bonds), which takes minutes for systems with ~100k waters
         bonds = s.bonds.indices
@@ -72,6 +74,25 @@ class Trimmer:
             self.structure = s
         self.structure_files.append(structure)
         return
+
+    @staticmethod
+    def fix_ion_elements(s):
+        """
+        Name based guessing reads some metal ions as other elements (MN and NI as N, CO as C). For single-atom residues
+        whose mass does not match the guessed element, the element with the closest standard mass is taken instead.
+
+        :param s: universe with guessed elements and topology masses
+        :type s: mda.Universe
+        """
+        masses = {e.upper(): m for e, m in tables.masses.items() if e != "DUMMY"}
+        symbols = list(masses)
+        ref = np.array([masses[e] for e in symbols])
+        ions = s.atoms[np.bincount(s.atoms.resindices)[s.atoms.resindices] == 1]
+        for atom in ions[ions.masses > 0]:
+            if abs(masses.get(atom.element.upper(), 0.0) - atom.mass) > 0.5:
+                new = symbols[np.argmin(np.abs(ref - atom.mass))]
+                logging.debug(f"element of {atom} set to {new} instead of {atom.element} (mass {atom.mass})")
+                atom.element = new
 
     def get_core(self, selection, base_radius, write=False, heavy=False):
         """
