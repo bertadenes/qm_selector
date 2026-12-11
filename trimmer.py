@@ -426,7 +426,10 @@ class Trimmer:
             for i in range(self.links.shape[0]):
                 qmatom = self.structure.atoms[self.links[i, 0]]
                 mmatom = self.structure.atoms[self.links[i, 1]]
-                f.write("lonepair colinear scaled -.7261 -\n")
+                # link H on the QM-MM bond at the X-H bond length of the QM atom's element (negative distance:
+                # from the QM atom towards the MM atom), independent of the length of the cut bond
+                bond_length = link_bond_length.get(qmatom.element, link_bond_length["C"])
+                f.write(f"lonepair colinear distance {-bond_length:.4f} scaled 0.0 -\n")
                 f.write(f"sele type QQH{i + 1:d} show end"
                         f" sele atom {qmatom.segid:s} {qmatom.resid:d} {qmatom.name:s} show end"
                         f" sele atom {mmatom.segid:s} {mmatom.resid:d} {mmatom.name:s} end\n")
