@@ -384,6 +384,8 @@ class Trimmer:
                         f" .around. 25.0) show end\n")
                 f.write(f"delete atom select .not. fixsel end\n")
                 f.write("\nset CHG ?CGTOT\n")
+            if self.links.shape[0]:
+                self.write_link_parameters(f)
             # add link atoms first, so selection is correct afterward
             for i in range(self.links.shape[0]):
                 qmatom = self.structure.atoms[self.links[i, 0]]
@@ -448,6 +450,40 @@ class Trimmer:
             f.write("write coor pdb unit 10 card sele qm .or. type qq* end\n")
             f.write("\n")
         return
+
+    def write_link_parameters(self, f):
+        """
+        Writes the link atom type and its (blank) parameters inline into a CHARMM stream: addlinkatom needs an RTF atom
+        type starting with QQ, and parameters for the bonds it creates (link atom - QM atom and link atom - MM host) and
+        the angles around them (link atom - host - bonded neighbour of the host). Only the types present at the actual
+        links are written.
+        With flexible parameter reading the type has to be declared in the parameters (ATOMS) as well as in the RTF.
+
+        :param f: open stream file
+        """
+        bonds = {}
+        angles = set()
+        for qm_index, mm_index in self.links:
+            qmatom = self.structure.atoms[qm_index]
+            mmatom = self.structure.atoms[mm_index]
+            bonds[qmatom.type] = link_bond_length.get(qmatom.element, link_bond_length["C"])
+            # addlinkatom also bonds the link atom to the MM host
+            bonds.setdefault(mmatom.type, link_bond_length["C"])
+            angles.update((qmatom.type, neighbour.type) for neighbour in qmatom.bonded_atoms)
+            angles.update((mmatom.type, neighbour.type) for neighbour in mmatom.bonded_atoms)
+        f.write("\n! link atom type and blank parameters for the atom types at the links\n")
+        f.write("read rtf card append\n* link atom type\n*\n36 1\n\n")
+        f.write("MASS  -1  QQH1       1.00800 H ! link atom\n\nEND\n\n")
+        f.write("read para card append flex\n* link atom parameters\n*\n\n")
+        f.write("ATOMS\nMASS  -1  QQH1       1.00800 ! link atom\n\nBONDS\n")
+        for t, b0 in sorted(bonds.items()):
+            f.write(f"QQH1    {t:6s}  0.00    {b0:.2f} ! link atom\n")
+        f.write("\nANGLES\n")
+        for t1, t2 in sorted(angles):
+            f.write(f"QQH1    {t1:6s}  {t2:6s}  0.00    0.00 ! link atom\n")
+        f.write("\nNONBONDED  NBXMOD 5  ATOM CDIEL FSHIFT VATOM VDISTANCE VFSWITCH -\n"
+                "     CUTNB 14.0  CTOFNB 12.0  CTONNB 10.0  EPS 1.0  E14FAC 1.0  WMIN 1.5\n")
+        f.write("QQH1     0.00   0.0       0.00   ! link atom\n\nEND\n\n")
 
     @staticmethod
     def atom_keys(atoms):
